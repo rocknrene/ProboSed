@@ -44,7 +44,7 @@ where the failure threshold $\theta(x)$ is derived from the FPI score:
 | 1 | Fabric destroyed | Scaly/shear surfaces, original fabric lost | 0.67 |
 | 0 | Structureless | No fabric, homogeneous or fluidized | 0.00 |
 
-Process flag: **T** = Tectonic · **G** = Gravitational · **D** = Depositional · **F** = Fluid escape · **U** = Undetermined
+Process flag: **T** = Tectonic · **G** = Gravitational · **D** = Depositional · **F** = Fluid escape · **U** = Undetermined (the same codes in the classifier, the labeling widget and the catalog)
 
 **MTD-context rule:** fault terms appearing within mass-transport context are downgraded T -> G. Faults within MTDs are soft-sediment features, not tectonic structures.
 
@@ -57,56 +57,64 @@ Process flag: **T** = Tectonic · **G** = Gravitational · **D** = Depositional 
 | $\alpha$ | 0.5 | $P_c'$ = 17 MPa overconsolidation supports non-zero coupling (Valdez et al. 2015) |
 | `slip_mag` | 3.0 | Scaled from ~50 m coseismic slip at C0019 décollement (Fulton et al. 2013) |
 
+## Installation
+
+```bash
+pip install "git+https://github.com/rocknrene/ProboSed.git"          # core: numpy, scipy, pandas, matplotlib
+pip install "probosed[all] @ git+https://github.com/rocknrene/ProboSed.git"   # + PDF/OCR, widgets, image, geochem extras
+```
+
+In Colab, every notebook starts with that install line. Imports use the package name:
+
+```python
+from probosed.slope.stability import run_ensemble, threshold_from_fpi, finite_time_lyapunov, barrier_height
+from probosed.core_ml.labeler import classify_text
+```
+
+Run the tests with `pip install "probosed[test]"` then `pytest`.
+
+---
+
+## Model notes
+
+These affect how results should be reported.
+
+- **Passive margins get no earthquake.** At Exp 308 (Ursa Basin) the notebooks use `alpha = 0` and `slip_mag = 0`: there is no megathrust to couple to. Applying a Tohoku-scale pulse there would raise Ursa's intact-fabric failure probability from 0.012 to 0.110 for an earthquake the site does not experience. Coupling amplification is reported only for the convergent sites.
+- **Failure probability depends on run length.** P(fail) counts any crossing within the simulated window, so it grows with T (C0019J slope-only, FPI 1: 0.36 at T = 2.5, 0.82 at T = 10, 0.97 at T = 20). Report T, or the curve from `failure_probability_curve()`, and compare sites at fixed T.
+- **Distance to failure.** `barrier_height(theta, gamma, sigma_q)` gives B = γθ²/σ_q²; the noise-driven failure rate scales as exp(−B), independent of T (checked in `tests/test_stability.py`).
+- **The model is not chaotic.** It is a linear OU system, so its Lyapunov exponent is exactly max(−γ, −k_f) < 0. `finite_time_lyapunov()` computes it. `ensemble_spread_growth()` (+0.0897 at C0019J) is a different quantity: the growth rate of the ensemble's spread from identical starting points, which is positive for any parameters. `calculate_lyapunov()` is a deprecated name for it and warns when called.
+- **FPI 0** gives θ = 0 at the starting state, so P(fail) = 1 by construction.
+- **Time step.** By default failure is checked only at time steps, which biases P(fail) slightly low; `run_ensemble(bridge=True)` adds a Brownian-bridge correction that converges in dt. `q0="settled"` starts paths from the model's long-run spread instead of at rest. Both are off by default so published numbers reproduce exactly.
+
+---
+
+## Validation
+
+- `tests/` (49 tests): the classifier against the notebook's own test cases plus word-boundary, negation and lexicon cases from real VCD text; the slope model against the saved cross-margin numbers, the exact Lyapunov exponent, the barrier scaling, dt convergence and the passive-margin case.
+- `validation/rebuild_catalog.py` rebuilds a catalog from cached OCR text and diffs it against the exported CSV. Against the exported catalogs, the original notebook classifier reproduces all 88 Exp 405 and all 43 Exp 308 records exactly; v2.0.0 changes 1 and 2 of them respectively (see `CHANGELOG.md`).
+
+---
+
 ## Repository Structure
 
 ```
 ProboSed/
-├── notebooks/
-│   ├── ProboSed_VCD_FPI_Catalog.ipynb
-│   ├── ProboSed_Stochastic_Slope_Stability_Model.ipynb
-│   ├── ProboSed_Parameter_Sensitivity_Analysis.ipynb
-│   ├── ProboSed_Porewater_Geochemistry_Profiles.ipynb
-│   ├── ProboSed_MTD_Physical_Property_Quantification.ipynb
-│   ├── ProboSed_XRF_Geochemical_Lithology_Profile.ipynb
-│   ├── ProboSed_LWD_Physical_Property_Analysis.ipynb
-│   ├── ProboSed_Failure_Probability_vs_Depth.ipynb
-│   ├── ProboSed_Core_Image_Patch_Extractor.ipynb
-│   ├── ProboSed_Block_Size_Distribution_Imagery.ipynb
-│   ├── ProboSed_Block_Size_Distribution.ipynb
-│   ├── ProboSed_Core_Image_Texture_Analysis.ipynb
-│   ├── ProboSed_VCD_Labeler.ipynb
-│   ├── ProboSed_Stochastic_Forcing_Model.ipynb
-│   ├── ProboSed_XCT_Density_Integration.ipynb
-│   ├── ProboSed_Resistivity_Image_Panels.ipynb
-│   ├── ProboSed_Structural_Mask_vs_Stress.ipynb
-│   ├── ProboSed_Sediment_Stability_Pipeline.ipynb
-│   └── ProboSed_Pipeline_Summary_Figures.ipynb
-│
-├── slope/
-│   ├── __init__.py
-│   ├── stability.py            Core physics -- OU model, Lyapunov, sensitivity
-│   ├── toy_model.py            Standalone simulation script
-│   └── sensitivity_run.py      Sensitivity analysis script
-│
-├── core_ml/
-│   ├── __init__.py
-│   └── labeler.py              JCORESMiner, StraterMiner, Exp386Miner, VCDLabeler
-│                               FPI_LEXICON, PROCESS_FLAG_LEXICON
-│
-├── geochem/
-│   ├── __init__.py
-│   └── geochem_analysis.py     Porewater and headspace gas depth profiles
-│
-├── transport/
-│   ├── __init__.py
-│   └── agents.py               Agent-based sediment transport ensemble
-│
-├── utils/
-│   ├── __init__.py
-│   └── patcher.py              Core image patch extraction utility
-│
-├── requirements.txt
+├── probosed/
+│   ├── slope/
+│   │   ├── stability.py        OU ensemble, P(fail), barrier, Lyapunov exponent, sensitivity
+│   │   ├── toy_model.py        Standalone simulation script
+│   │   └── sensitivity_run.py  Sensitivity analysis script
+│   ├── core_ml/
+│   │   ├── labeler.py          FPI + process flag classifier; Exp 308/343/386/405 VCD miners
+│   │   └── widget.py           Interactive two-axis VCDLabeler
+│   ├── geochem/geochem_analysis.py   Porewater and headspace gas depth profiles
+│   ├── transport/agents.py           Agent-based sediment transport ensemble
+│   └── utils/patcher.py              Core image patch extraction
+├── notebooks/                  Colab notebooks, numbered in run order
+├── tests/                      pytest suite
+├── validation/                 Catalog rebuild check
 ├── pyproject.toml
+├── CHANGELOG.md
 ├── CITATION.cff
 ├── LICENSE
 └── README.md
@@ -116,31 +124,29 @@ ProboSed/
 
 ## Notebooks
 
-All notebooks are designed to run in Google Colab without local installation. Each notebook imports from the `slope/`, `core_ml/`, `geochem/`, `transport/`, and `utils/` modules -- the `.py` files are the source of truth and the notebooks are interactive wrappers.
+All notebooks run in Google Colab. Each installs ProboSed in its first cell and imports from the `probosed` package; the `.py` files are the source of truth and the notebooks are interactive wrappers. Paths marked `# CHANGE` point to the author's Drive and must be edited.
 
-**Run order for dissertation analysis:** 01 → 02 → 03 → remaining notebooks in any order.
+**Run order:** 01 and 02 first (catalog, then MTD intervals), then 03–12 in order; the rest in any order.
 
 | Notebook | Purpose | Key outputs |
 |---|---|---|
-| VCD_FPI_Catalog | Parses VCD PDFs from Expeditions 308, 386, and 405 using OCR (tesseract) and three expedition-specific miners (StraterMiner, Exp386Miner, JCORESMiner). Assigns a two-axis classification: Fabric Preservation Index (FPI 0--3) and process flag (T/G/D/F/U) to each depth interval. Builds the multi-expedition deformation facies catalog. **Run before all other notebooks.** | `fpi_catalog_all_expeditions.csv`, `fpi_catalog_exp308.csv`, `fpi_catalog_exp386.csv`, `fpi_catalog_exp405.csv`, `fpi_summary_stats.csv`, `deformation_facies_catalog.csv`, `FPI_expedition_comparison.pdf`, `FPI_depth_profiles.pdf` |
-| Stochastic_Slope_Stability_Model | Runs the coupled OU slope stability ensemble under slope-only and fault-coupled forcing. Cross-margin edition: derives sigma_q from public Vp data (PANGAEA MSCL for M0081; local CSV for Exp 308) and runs separate ensemble pairs for Expeditions 308 (passive), 386 (convergent), and 405 (convergent). Produces trajectory figures, cross-margin failure probability comparison, and Lyapunov exponent estimates. | `slope_model_trajectories_crossmargin.png`, `slope_model_pfail_crossmargin.png`, `slope_model_lyapunov_crossmargin.png`, `slope_model_crossmargin_summary.csv` |
-| Parameter_Sensitivity_Analysis | One-at-a-time sensitivity analysis across physically motivated parameter ranges. Cross-margin edition: runs separately for each site's BASE parameters; uses FPI-anchored threshold values; per-site slope-only baselines replace hardcoded reference. Tests robustness of qualitative result across alpha, sigma_q, slip_mag, gamma, and theta for all three margins. | `sensitivity_results_crossmargin.csv`, `sensitivity_robustness_crossmargin.csv`, per-site sensitivity figures |
-| Porewater_Geochemistry_Profiles | Five-panel porewater and headspace gas depth profiles for C0019J and C0019M. Overlays deformation intervals from the FPI catalog when the catalog CSV is available. | Three geochemistry figures |
-| ProboSed_MTD_Physical_Property_Quantification | Statistical comparison (Mann-Whitney U) of resistivity, Vp, and porosity inside and outside FPI-derived deformation intervals. Validates that FPI captures real mechanical contrasts. | `C0019J_MTD_statistics.csv`, `C0019J_MTD_properties.csv`, depth profile and box plot figures |
-| XRF_Geochemical_Lithology_Profile | Identifies the mafic geochemical discontinuity (SiO2 < 50 wt%) at 635.94 m CSF-A. Four-panel integrated physical and structural profile. | `C0019J_XRF_profile.png`, `C0019J_integrated_profile.png` |
-| LWD_Physical_Property_Analysis | Loads the C0019H LWD LAS file and runs Mann-Whitney U comparisons of resistivity and Vp between deformed and intact intervals. | Statistical comparison table |
-| Failure_Probability_vs_Depth | Monte Carlo failure probability versus depth using vane shear strength and MAD data. Quantile-based depth binning for sparse sampling. | Failure probability depth profile |
-| Core_Image_Patch_Extractor | Sliding-window patch extraction from ruler-free core section photographs. Classifies patches using the FPI deformation catalog. | Patch archive, `patch_manifest.csv` |
-| Block_Size_Distribution_Imagery | Block boundary detection from core photographs using brightness and lateral-variance signal. Power law fit to cumulative block size distribution. | `C0019J_block_sizes_imagery.csv`, distribution figures |
-| Block_Size_Distribution | Block boundary detection from MSCL colorimetry L* profiles. Power law fit. | Block size distribution, power law fit |
-| Core_Image_Texture_Analysis | GLCM texture metrics (contrast, correlation, energy, homogeneity), orientation statistics, and autocorrelation length from core image patches. | Texture metric depth profiles |
-| VCD_Labeler | Interactive ipywidgets labeling interface for core image patches. Records fabric type, process flag, confidence, and notes. | `C0019J_VCD_labels.csv` |
-| Stochastic_Forcing_Model | Two-component SDE model with optional SRCMOD Tohoku finite-fault slip-rate forcing. Compares response-only and seismically forced ensemble failure probabilities. | Ensemble figures, `s_forcing.csv` |
-| XCT_Density_Integration | DICOM CT Hounsfield unit profiles per deformation interval from XCT scan data. | Density profiles by interval |
-| Resistivity_Image_Panels | RAB resistivity image panel extraction for MTD-9 and MTD-10 from Hole C0019H. | Resistivity image panels |
-| Structural_Mask_vs_Stress | Structural overprint flags versus Conin et al. JFAST/JTRACK borehole breakout stress data. | Structural-stress comparison figure |
-| Sediment_Stability_Pipeline | **Legacy -- retained for provenance only.** Early VCD lexicon parser and geotechnical merge pipeline using the original single-axis stability score (0--3). Superseded by ProboSed_VCD_FPI_Catalog, which implements the two-axis FPI + process flag system. Do not use as part of the active analysis pipeline. | Stability depth profile (legacy) |
-| Pipeline_Summary_Figures | Graphviz workflow diagram and two-panel mechanical regime depth profile. | Workflow diagram, regime figure |
+| 01_ProboSed_VCD_FPI | Parses VCD PDFs from Expeditions 308 and 405 with OCR (tesseract) and Expedition 386 from the PDF text layer (pdfplumber), using `probosed.core_ml.labeler`. Assigns FPI (0–3) and a process flag (T/G/D/F/U) to each interval. **Run before all other notebooks.** | `fpi_catalog_all_expeditions.csv`, per-expedition catalogs, `fpi_summary_stats.csv`, `deformation_facies_catalog.csv` |
+| 02_MTD_Intervals | Builds top/base MTD body intervals from the FPI catalog and a site core summary. | `mtd_intervals_exp{EXP}_{SITE}.csv` |
+| 03_MTD_Physical_Property_Quantification | Mann-Whitney U comparison of resistivity, Vp and porosity inside and outside FPI-derived deformation intervals. | `C0019J_MTD_statistics.csv`, depth profiles, box plots |
+| 04_LWD_Physical_Property_Analysis | C0019H LWD resistivity and Vp, deformed versus intact intervals. | Statistical comparison table |
+| 05_XCT_Density_Integration | XCT Hounsfield unit profiles per deformation interval. | Density profiles by interval |
+| 06_Block_Size_Distribution_Imagery | Block boundaries from core photographs; power-law fit. | `C0019J_block_sizes_imagery.csv`, distribution figures |
+| 07_Block_Size_Distribution_Colorimetry | Block boundaries from MSCL L* profiles; power-law fit. | Block size distribution |
+| 08_Porewater_Geochemistry_Profiles | Porewater and headspace gas profiles for C0019J and C0019M with FPI interval overlays. | Geochemistry figures |
+| 09_XRF_Geochemical_Lithology_Profile | Mafic geochemical discontinuity (SiO2 < 50 wt%) at 635.94 m CSF-A; integrated profile. | `C0019J_XRF_profile.png`, `C0019J_integrated_profile.png` |
+| 10_Stochastic_Slope_Stability | Coupled OU ensembles for 405 and 386 with and without the Tohoku pulse, and 308 (passive) without an earthquake. σ_q from site Vp. Reports P(fail), coupling multiplier, barrier B, true Lyapunov exponent and the run-length check. | `slope_model_*_crossmargin.png`, `slope_model_crossmargin_summary.csv` |
+| 11_Parameter_Sensitivity | One-at-a-time sweeps of α, σ_q, slip magnitude, γ and θ per site (α and slip are not swept at the passive site). | `sensitivity_results_crossmargin.csv`, per-site figures |
+| 12_Failure_Probability_vs_Depth | Monte Carlo P(mobilization) under seismic forcing versus depth from vane shear strength, with a site-wide strength reference. Passive sites are skipped. | Depth profiles, `pfail_crossmargin_summary.csv` |
+| 13_Structural_Mask_vs_Stress | Structural flags versus Conin et al. borehole breakout stress data. | Structural-stress comparison |
+| 14_Resistivity_Image_Panels | RAB resistivity image panels for MTD-9 and MTD-10, Hole C0019H. | Image panels |
+| 15_VCD_Labeler | Interactive two-axis labeling of core image patches (`probosed.core_ml.widget.VCDLabeler`). | Labels CSV with FPI, flag and θ |
+| 16_Pipeline_Summary_Figures | Workflow diagram and mechanical regime depth profile. | Workflow diagram, regime figure |
+| 17_Stochastic_Forcing_Model | Two-component SDE with optional SRCMOD Tohoku slip-rate forcing. | Ensemble figures, `s_forcing.csv` |
 
 ---
 
@@ -154,7 +160,7 @@ ProboSed is designed for research in:
 - Marine sediment routing systems
 - IODP core data integration with geophysical observations
 
-Development uses core and logging data from the Japan Trench margin, IODP Expeditions 386 and 405, Site C0019.
+Development uses core and logging data from the Japan Trench margin (IODP Expeditions 386 and 405) and Ursa Basin, Gulf of Mexico (Expedition 308).
 
 ---
 
@@ -185,7 +191,7 @@ Dr. Cole · Dr. Keep · Dr. Krissek
 Dr. Christine Regalla — Co-Chief Scientist, IODP Expedition 405
 
 **Data**
-This work uses data from the International Ocean Discovery Program (IODP), Expeditions 386 and 405, Japan Trench margin.
+This work uses data from the International Ocean Discovery Program (IODP), Expeditions 308, 386 and 405.
 
 ---
 

@@ -1,8 +1,8 @@
+# Core (what `pip install probosed` installs)
 numpy
-matplotlib
-pandas
-openpyxl
 scipy
-pymupdf
-ipywidgets
-opencv-python-headless
+pandas
+matplotlib
+# Optional extras: pip install "probosed[all]"
+# pdf: pdfplumber pytesseract pdf2image Pillow | widgets: ipywidgets Pillow
+# image: opencv-python-headless | geochem: openpyxl
