@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "probosed"
+version = "2.0.0"
+description = "Fabric Preservation Index classification of IODP core descriptions and stochastic slope stability modeling"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.9"
+authors = [{name = "René Castillo"}]
+keywords = [
+  "marine geology", "submarine landslides", "mass transport deposits",
+  "slope stability", "probabilistic modeling", "IODP", "Japan Trench", "geohazards",
+]
+dependencies = ["numpy", "scipy", "pandas", "matplotlib"]
+
+[project.optional-dependencies]
+pdf     = ["pdfplumber", "pytesseract", "pdf2image", "Pillow"]
+widgets = ["ipywidgets", "Pillow"]
+image   = ["opencv-python-headless"]
+geochem = ["openpyxl"]
+test    = ["pytest"]
+all     = ["probosed[pdf,widgets,image,geochem]"]
+
+[project.urls]
+Homepage   = "https://github.com/rocknrene/ProboSed"
+Repository = "https://github.com/rocknrene/ProboSed"
+
+[tool.setuptools.packages.find]
+include = ["probosed*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
